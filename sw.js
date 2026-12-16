@@ -1,6 +1,6 @@
 // 波チェック：アプリ本体をスマホに保存して、電波がなくても画面が開くようにする
 // 中身を変えたときは VERSION の数字を上げると、次に開いたときに新しい版へ入れ替わる
-const VERSION = "nami-v1";
+const VERSION = "nami-v2";
 const SHELL = [
   "./",
   "./index.html",
