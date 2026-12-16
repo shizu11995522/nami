@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>波チェック</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#eaf1f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#071c26" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="波チェック">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* 設計: 朝もやの海の色。数字は細身のコンデンス体で大きく、判定だけブイのオレンジと信号色で目立たせる。1カラム・スマホ優先。 */
+:root{
+  --bg:#eaf1f2; --surface:#ffffff; --line:#d3e0e3; --ink:#0f2a3a; --muted:#5b7482;
+  --sea:#0b6e8f; --sea-soft:#cfe6ec; --accent:#e8622c;
+  --good:#1a9468; --mid:#c98a12; --bad:#c8442f;
+  --num:"Barlow Condensed","Zen Kaku Gothic New",system-ui,sans-serif;
+  --body:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  color-scheme:dark;
+  --bg:#071c26; --surface:#0e2a38; --line:#1d4050; --ink:#e6f1f4; --muted:#8fb0bd;
+  --sea:#52c4dd; --sea-soft:#15485a; --accent:#ff8350;
+  --good:#3fc795; --mid:#e7b04a; --bad:#f0705a;
+}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.6}
+main{max-width:560px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));display:flex;flex-direction:column;gap:14px}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ヘッダー・地点 */
+header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.hright{display:flex;align-items:center;gap:8px}
+#refresh{padding:6px 12px;font-size:13px}
+#refresh[disabled]{opacity:.5}
+.notice{background:var(--sea-soft);border-radius:10px;padding:8px 12px;font-size:13px;font-weight:500;margin-bottom:12px}
+.verdict .dots i{background:rgba(255,255,255,.35)} .verdict .dots i.f{background:#fff}
+@media (prefers-color-scheme:dark){.verdict .dots i{background:rgba(6,32,42,.3)} .verdict .dots i.f{background:#06202a}}
+.tabs button .tb{display:block;font-size:10px;font-weight:700;margin-top:1px}
+.tb.s1,.tb.s2{color:var(--bad)} .tb.s3{color:var(--mid)} .tb.s4,.tb.s5{color:var(--good)}
+.tabs button[aria-pressed="true"] .tb{color:inherit}
+h1{font-size:20px;margin:0;letter-spacing:.08em}
+h2{font-size:14px;margin:0 0 10px;letter-spacing:.06em}
+.spotbar{display:flex;gap:8px}
+.spotbar select{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-weight:700}
+.btn{padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-weight:500;white-space:nowrap}
+.btn.primary{background:var(--sea);border-color:var(--sea);color:#fff}
+@media (prefers-color-scheme:dark){.btn.primary{color:#06202a}}
+.btn.link{border:0;background:none;padding:4px 0;color:var(--sea);text-decoration:underline}
+#addForm{display:none;flex-direction:column;gap:10px}
+#addForm.open{display:flex}
+#addForm label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+#addForm input,#addForm select{padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:15px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+#formMsg{color:var(--bad);font-size:13px;min-height:1em}
+
+/* 今の海 */
+.now-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.big{font-family:var(--num);font-weight:600;font-size:76px;line-height:.9;font-variant-numeric:tabular-nums}
+.big small{font-size:26px;margin-left:4px;font-weight:500}
+.size{font-weight:700;font-size:17px}
+.verdict{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;font-weight:700;color:#fff}
+.verdict.s1,.verdict.s2{background:var(--bad)} .verdict.s3{background:var(--mid)} .verdict.s4,.verdict.s5{background:var(--good)}
+@media (prefers-color-scheme:dark){.verdict{color:#06202a}}
+.facts{display:grid;grid-template-columns:repeat(2,1fr);gap:10px 16px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.fact .k{font-size:12px;color:var(--muted)}
+.fact .v{font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fact .v .n{font-family:var(--num);font-size:24px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1}
+.arrow{width:18px;height:18px;flex:none;color:var(--sea)}
+.chip{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid currentColor}
+.chip.off{color:var(--good)} .chip.on{color:var(--bad)} .chip.side{color:var(--mid)} .chip.calm{color:var(--muted)}
+.best{margin-top:14px;padding:10px 12px;border-radius:10px;background:var(--sea-soft);font-weight:500}
+.best b{color:var(--accent)}
+
+/* 予報 */
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:8px}
+.tabs button{flex:none;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:transparent;font-size:13px}
+.tabs button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.hrow{display:grid;grid-template-columns:38px 1fr 38px 92px 44px;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.hrow.head{border-top:0;font-size:11px;color:var(--muted);padding:0 0 4px}
+.hrow.past{opacity:.45}
+.hrow.nowrow{background:var(--sea-soft);margin:0 -8px;padding:7px 8px;border-radius:8px;border-top-color:transparent}
+.hrow .t{font-family:var(--num);font-size:18px;font-weight:500}
+.barwrap{display:flex;align-items:center;gap:6px;min-width:0}
+.bar{height:10px;border-radius:5px;background:var(--sea);min-width:3px}
+.barwrap span{font-family:var(--num);font-size:17px;font-weight:600;white-space:nowrap}
+.wind{display:flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap}
+.wind .arrow{width:14px;height:14px}
+.dots{display:flex;gap:2px;justify-content:flex-end}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--line)}
+.dots.s1 i.f,.dots.s2 i.f{background:var(--bad)} .dots.s3 i.f{background:var(--mid)} .dots.s4 i.f,.dots.s5 i.f{background:var(--good)}
+
+/* 潮 */
+#tide{width:100%;height:150px;display:block}
+.tidelist{display:flex;gap:6px 14px;flex-wrap:wrap;margin-top:8px;font-size:13px}
+.tidelist b{font-family:var(--num);font-size:17px;font-weight:600}
+.state{padding:8px 0}
+.state.err{color:var(--bad);font-weight:500}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>波チェック</h1>
+    <div class="hright">
+      <span class="small muted" id="updated"></span>
+      <button class="btn" id="refresh" type="button">更新</button>
+    </div>
+  </header>
+
+  <div class="spotbar">
+    <select id="spot" aria-label="ポイントを選ぶ"></select>
+    <button class="btn" id="addBtn" type="button">＋ 追加</button>
+  </div>
+
+  <form class="card" id="addForm" autocomplete="off">
+    <h2>ポイントを追加</h2>
+    <label>名前<input id="fName" maxlength="20" placeholder="例：いつものポイント"></label>
+    <div class="row2">
+      <label>緯度<input id="fLat" inputmode="decimal" placeholder="34.735"></label>
+      <label>経度<input id="fLon" inputmode="decimal" placeholder="138.225"></label>
+    </div>
+    <label>海の向き（浜から沖を見た方角）
+      <select id="fFace">
+        <option value="">わからない（風の判定なし）</option>
+        <option value="0">北</option><option value="45">北東</option><option value="90">東</option><option value="135">南東</option>
+        <option value="180">南</option><option value="225">南西</option><option value="270">西</option><option value="315">北西</option>
+      </select>
+    </label>
+    <div id="formMsg" role="alert"></div>
+    <div class="actions">
+      <button class="btn primary" type="submit">このポイントを保存</button>
+      <button class="btn" type="button" id="geoBtn">現在地を入れる</button>
+      <button class="btn" type="button" id="cancelBtn">やめる</button>
+    </div>
+  </form>
+
+  <section class="card" id="now" aria-live="polite"><div class="state muted">波データを読み込んでいます…</div></section>
+
+  <section class="card">
+    <h2>時間ごとの予報</h2>
+    <div class="tabs" id="tabs"></div>
+    <div id="hours"></div>
+  </section>
+
+  <section class="card">
+    <h2>潮の動き <span class="small muted">（海面の高さ・モデル値）</span></h2>
+    <canvas id="tide" width="600" height="300" role="img" aria-label="選んだ日の潮位グラフ"></canvas>
+    <div class="tidelist" id="tidelist"></div>
+  </section>
+
+  <p class="small muted" id="foot">
+    判定・サイズ表記・風の向きは計算による目安です。地形やうねりの入り方で実際の波は変わるので、海に入る前に必ず自分の目で確認してください。<br>
+    データ：<a href="https://open-meteo.com/" style="color:inherit">Open-Meteo</a>（波・風・潮位の数値予報、個人利用）
+    <span id="delWrap"></span>
+  </p>
+</main>
+
+<script>
+"use strict";
+/* ---------- ポイント ---------- */
+// lat/lon は沖側の目安、face は浜から沖を見た方角（度）
+const PRESETS = [
+  {id:"shizunami", name:"静波（静岡）",       lat:34.735, lon:138.225, face:120},
+  {id:"omaezaki",  name:"御前崎（静岡）",     lat:34.600, lon:138.230, face:200},
+  {id:"shirahama", name:"白浜・下田（静岡）", lat:34.690, lon:138.980, face:110},
+  {id:"irago",     name:"伊良湖（愛知）",     lat:34.580, lon:137.030, face:180},
+  {id:"kugenuma",  name:"鵠沼（神奈川）",     lat:35.310, lon:139.470, face:190},
+  {id:"ichinomiya",name:"一宮（千葉）",       lat:35.370, lon:140.400, face:100},
+  {id:"oarai",     name:"大洗（茨城）",       lat:36.310, lon:140.590, face:90},
+  {id:"sendai",    name:"仙台新港（宮城）",   lat:38.270, lon:141.020, face:110},
+  {id:"kou",       name:"国府の浜（三重）",   lat:34.280, lon:136.870, face:120},
+  {id:"isonoura",  name:"磯ノ浦（和歌山）",   lat:34.260, lon:135.090, face:250},
+  {id:"ikumi",     name:"生見（高知）",       lat:33.530, lon:134.290, face:130},
+  {id:"kisaki",    name:"木崎浜（宮崎）",     lat:31.850, lon:131.460, face:95}
+];
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+let custom = store.get("nami.custom", []);
+let currentId = store.get("nami.spot", PRESETS[0].id);
+let data = null, dayIndex = 0;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const allSpots = () => PRESETS.concat(custom);
+const spot = () => allSpots().find(s => s.id === currentId) || PRESETS[0];
+
+/* ---------- 計算（目安） ---------- */
+const DIR8 = ["北","北東","東","南東","南","南西","西","北西"];
+const dirName = deg => DIR8[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+function sizeLabel(h){
+  if (h < 0.3) return "フラット";
+  if (h < 0.5) return "スネ〜ヒザ";
+  if (h < 0.8) return "ヒザ〜コシ";
+  if (h < 1.2) return "コシ〜ハラ";
+  if (h < 1.6) return "ムネ〜カタ";
+  if (h < 2.0) return "アタマ前後";
+  if (h < 2.5) return "アタマオーバー";
+  return "ダブル前後〜";
+}
+// 風が海から吹く＝オンショア、陸から＝オフショア
+function windType(from, speed, face){
+  if (speed < 2) return {key:"calm", label:"ほぼ無風"};
+  if (face == null) return null;
+  let d = Math.abs(from - face) % 360; if (d > 180) d = 360 - d;
+  if (d < 50)  return {key:"on",   label:"オンショア"};
+  if (d > 130) return {key:"off",  label:"オフショア"};
+  return {key:"side", label:"サイド"};
+}
+function score(h, period, wSpeed, wt){
+  if (h == null) return null;
+  if (h < 0.3 || h > 3) return 1;
+  let s = (h >= 0.5 && h <= 2.0) ? 3 : 2;
+  if (period >= 9) s += 1; else if (period < 6) s -= 1;
+  if (wSpeed != null){
+    if (wSpeed >= 10) s -= 2;
+    else if (wt && wt.key === "on" && wSpeed >= 5) s -= 1;
+    else if (wt && (wt.key === "off" || wt.key === "calm") && wSpeed <= 6) s += 1;
+  }
+  return Math.max(1, Math.min(5, s));
+}
+const VERDICT = ["", "見送り", "いまいち", "できる", "良い", "かなり良い"];
+function verdictText(h, s){
+  if (h < 0.3) return "波なし";
+  if (h > 3) return "大きすぎ・危険";
+  return VERDICT[s];
+}
+
+/* ---------- 取得 ---------- */
+async function getJSON(url){
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+async function load(){
+  const s = spot(), q = `latitude=${s.lat}&longitude=${s.lon}&timezone=auto&forecast_days=5`;
+  $("now").innerHTML = '<div class="state muted">波データを読み込んでいます…</div>';
+  $("hours").innerHTML = ""; $("tabs").innerHTML = ""; $("tidelist").innerHTML = ""; drawTide(null);
+  const marine = `https://marine-api.open-meteo.com/v1/marine?${q}&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period`;
+  const extra  = `https://marine-api.open-meteo.com/v1/marine?${q}&hourly=sea_level_height_msl,sea_surface_temperature`;
+  const wx     = `https://api.open-meteo.com/v1/forecast?${q}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=sunrise,sunset&wind_speed_unit=ms`;
+  $("refresh").disabled = true;
+  const [m, e, w] = await Promise.allSettled([getJSON(marine), getJSON(extra), getJSON(wx)]);
+  $("refresh").disabled = false;
+  if (s.id !== currentId) return;               // 読み込み中に地点を変えた
+  const cacheKey = "nami.cache." + s.id;
+  let raw, fetchedAt, stale = false;
+  if (m.status === "fulfilled" && m.value.hourly){
+    raw = { m: m.value, e: e.status === "fulfilled" ? e.value : null, w: w.status === "fulfilled" ? w.value : null };
+    fetchedAt = Date.now();
+    store.set(cacheKey, { at: fetchedAt, raw });   // 電波のない浜でも前回分を見られるように保存
+  } else {
+    const c = store.get(cacheKey, null);
+    if (!c){
+      data = null;
+      $("now").innerHTML = '<div class="state err">波データを取得できませんでした。</div>' +
+        '<div class="small muted">電波の状態を確認して、もう一度読み込んでください。</div>' +
+        '<div class="actions" style="margin-top:10px"><button class="btn" type="button" id="retry">もう一度読み込む</button></div>';
+      $("retry").onclick = () => load();
+      $("updated").textContent = "";
+      return;
+    }
+    raw = c.raw; fetchedAt = c.at; stale = true;
+  }
+  data = build(s, raw.m, raw.e, raw.w);
+  data.fetchedAt = fetchedAt; data.stale = stale;
+  lastLoad = Date.now();
+  dayIndex = Math.max(0, data.days.indexOf(data.nowKey.slice(0, 10)));
+  render();
+}
+let lastLoad = 0;
+function build(s, m, e, w){
+  const idx = (o) => { const map = {}; if (o && o.hourly) o.hourly.time.forEach((t, i) => map[t] = i); return map; };
+  const ei = idx(e), wi = idx(w);
+  const pick = (o, map, key, t) => (o && o.hourly && o.hourly[key] && map[t] != null) ? o.hourly[key][map[t]] : null;
+  const hours = m.hourly.time.map((t, i) => {
+    const h = m.hourly.wave_height[i], per = m.hourly.wave_period[i];
+    const ws = pick(w, wi, "wind_speed_10m", t), wd = pick(w, wi, "wind_direction_10m", t);
+    const wt = ws != null ? windType(wd, ws, s.face) : null;
+    return { t, h, per, dir: m.hourly.wave_direction[i],
+      sh: m.hourly.swell_wave_height[i], sdir: m.hourly.swell_wave_direction[i], sper: m.hourly.swell_wave_period[i],
+      ws, wd, gust: pick(w, wi, "wind_gusts_10m", t), wt,
+      tide: pick(e, ei, "sea_level_height_msl", t), sst: pick(e, ei, "sea_surface_temperature", t),
+      s: score(h, per, ws, wt) };
+  });
+  const off = (m.utc_offset_seconds || 0) * 1000;
+  const nowKey = new Date(Date.now() + off).toISOString().slice(0, 13) + ":00";
+  const days = [...new Set(hours.map(x => x.t.slice(0, 10)))];
+  const sun = {};
+  if (w && w.daily) w.daily.time.forEach((d, i) => sun[d] = {rise: w.daily.sunrise[i], set: w.daily.sunset[i]});
+  return { hours, nowKey, days, sun, hasWind: !!w };
+}
+
+/* ---------- 表示 ---------- */
+const arrow = deg => `<svg class="arrow" viewBox="0 0 20 20" style="transform:rotate(${Math.round(deg + 180)}deg)" aria-hidden="true"><path d="M10 2l5 8h-3.4v8H8.4v-8H5z" fill="currentColor"/></svg>`;
+const fmt = (v, d = 1) => v == null ? "–" : v.toFixed(d);
+const hm = iso => iso ? iso.slice(11, 16) : "–";
+const dots = s => `<div class="dots s${s}" title="${VERDICT[s]}">${[1,2,3,4,5].map(i => `<i class="${i <= s ? "f" : ""}"></i>`).join("")}</div>`;
+function dayLabel(d, i){
+  const dt = new Date(d + "T00:00:00"), wd = "日月火水木金土"[dt.getDay()];
+  const today = data.nowKey.slice(0, 10);
+  return (d === today ? "今日 " : "") + (dt.getMonth() + 1) + "/" + dt.getDate() + "(" + wd + ")";
+}
+function render(){
+  renderNow(); renderTabs(); renderDay();
+  const d = new Date(data.fetchedAt), sameDay = d.toDateString() === new Date().toDateString();
+  $("updated").textContent = (sameDay ? "" : (d.getMonth() + 1) + "/" + d.getDate() + " ") +
+    d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0") + " 取得";
+  if (data.stale) $("now").insertAdjacentHTML("afterbegin",
+    '<div class="notice">電波がないため、前回取得したデータを表示しています。</div>');
+}
+function renderNow(){
+  const s = spot();
+  const cur = data.hours.find(x => x.t === data.nowKey) || data.hours.find(x => x.h != null);
+  if (!cur || cur.h == null){
+    $("now").innerHTML = '<div class="state err">この地点は波のデータがありません。</div><div class="small muted">陸の上や内湾の奥だと取れないことがあります。少し沖寄りの緯度・経度で登録し直してください。</div>';
+    return;
+  }
+  const today = data.nowKey.slice(0, 10), sun = data.sun[today];
+  // 今日これからの明るい時間で、いちばん点数の高い連続した時間帯
+  let best = "";
+  const cand = data.hours.filter(x => x.t.slice(0, 10) === today && x.t >= data.nowKey && x.s != null &&
+    (!sun || (x.t >= sun.rise.slice(0, 13) + ":00" && x.t <= sun.set)));
+  if (cand.length){
+    const top = Math.max(...cand.map(x => x.s));
+    if (top >= 3){
+      const a = cand.findIndex(x => x.s === top); let b = a;
+      while (b + 1 < cand.length && cand[b + 1].s === top) b++;
+      const end = String(Number(cand[b].t.slice(11, 13)) + 1) + ":00";
+      best = `<div class="best">今日のねらい目 <b>${Number(cand[a].t.slice(11, 13))}:00〜${end}</b>（${VERDICT[top]}）</div>`;
+    } else best = `<div class="best">今日はこのあと、良くなる時間帯は見当たりません。</div>`;
+  }
+  const wt = cur.wt ? `<span class="chip ${cur.wt.key}">${cur.wt.label}</span>` : "";
+  $("now").innerHTML = `
+    <h2>今の海 ・ ${esc(s.name)}</h2>
+    <div class="now-top">
+      <div>
+        <div class="big">${fmt(cur.h)}<small>m</small></div>
+        <div class="size">${sizeLabel(cur.h)}</div>
+      </div>
+      <div class="verdict s${cur.s}">${verdictText(cur.h, cur.s)} ${dots(cur.s)}</div>
+    </div>
+    <div class="facts">
+      <div class="fact"><div class="k">周期</div><div class="v"><span class="n">${fmt(cur.per, 0)}</span>秒</div></div>
+      <div class="fact"><div class="k">波の向き</div><div class="v">${cur.dir == null ? "–" : arrow(cur.dir) + dirName(cur.dir) + "から"}</div></div>
+      <div class="fact"><div class="k">うねり</div><div class="v"><span class="n">${fmt(cur.sh)}</span>m / ${fmt(cur.sper, 0)}秒 ${cur.sdir == null ? "" : dirName(cur.sdir)}</div></div>
+      <div class="fact"><div class="k">風${cur.gust != null ? "（最大 " + fmt(cur.gust, 0) + "m/s）" : ""}</div><div class="v">${cur.ws == null ? "取得できず" : arrow(cur.wd) + `<span class="n">${fmt(cur.ws, 0)}</span>m/s ` + dirName(cur.wd) + " " + wt}</div></div>
+      <div class="fact"><div class="k">水温</div><div class="v"><span class="n">${fmt(cur.sst, 0)}</span>℃</div></div>
+      <div class="fact"><div class="k">日の出 / 日の入</div><div class="v"><span class="n">${sun ? hm(sun.rise) : "–"}</span>/<span class="n">${sun ? hm(sun.set) : "–"}</span></div></div>
+    </div>${best}`;
+}
+function renderTabs(){
+  // 各日の明るい時間（6〜17時）でいちばん良い判定をタブに出す
+  $("tabs").innerHTML = data.days.map((d, i) => {
+    const sc = data.hours.filter(x => x.t.slice(0, 10) === d && +x.t.slice(11, 13) >= 6 && +x.t.slice(11, 13) <= 17 && x.s)
+      .map(x => x.s);
+    const top = sc.length ? Math.max(...sc) : 0;
+    return `<button type="button" data-i="${i}" aria-pressed="${i === dayIndex}">${dayLabel(d, i)}` +
+      (top ? `<span class="tb s${top}">最高 ${VERDICT[top]}</span>` : "") + `</button>`;
+  }).join("");
+}
+function renderDay(){
+  const day = data.days[dayIndex];
+  const rows = data.hours.filter(x => x.t.slice(0, 10) === day && +x.t.slice(11, 13) >= 4 && +x.t.slice(11, 13) <= 19);
+  const max = Math.max(1.5, ...data.hours.map(x => x.h || 0));
+  $("hours").innerHTML = `<div class="hrow head"><span>時</span><span>波の高さ</span><span>周期</span><span>風</span><span style="text-align:right">判定</span></div>` +
+    rows.map(x => {
+      const cls = x.t === data.nowKey ? " nowrow" : (x.t < data.nowKey ? " past" : "");
+      const wind = x.ws == null ? "–" : `${arrow(x.wd)}${fmt(x.ws, 0)}m ${x.wt ? `<span class="chip ${x.wt.key}">${x.wt.label.replace("ショア", "").replace("ほぼ", "")}</span>` : dirName(x.wd)}`;
+      return `<div class="hrow${cls}">
+        <span class="t">${+x.t.slice(11, 13)}</span>
+        <div class="barwrap"><div class="bar" style="width:${Math.round((x.h || 0) / max * 70)}%"></div><span>${fmt(x.h)}</span></div>
+        <span>${fmt(x.per, 0)}秒</span>
+        <div class="wind">${wind}</div>
+        ${x.s ? dots(x.s) : "<span></span>"}
+      </div>`;
+    }).join("");
+  const all = data.hours, list = [];
+  const pts = all.filter(x => x.t.slice(0, 10) === day);
+  pts.forEach(x => {
+    const i = all.indexOf(x), a = all[i - 1], b = all[i + 1];
+    if (x.tide == null || !a || !b || a.tide == null || b.tide == null) return;
+    if (x.tide > a.tide && x.tide >= b.tide) list.push(`満潮ごろ <b>${+x.t.slice(11, 13)}:00</b>`);
+    if (x.tide < a.tide && x.tide <= b.tide) list.push(`干潮ごろ <b>${+x.t.slice(11, 13)}:00</b>`);
+  });
+  $("tidelist").innerHTML = pts.some(x => x.tide != null) ? list.map(s => `<span>${s}</span>`).join("") : '<span class="muted">この地点の潮位データは取得できませんでした。</span>';
+  drawTide(pts);
+}
+function drawTide(pts){
+  const c = $("tide"), g = c.getContext("2d"), W = c.width, H = c.height, css = getComputedStyle(document.documentElement);
+  const col = n => css.getPropertyValue(n).trim();
+  g.clearRect(0, 0, W, H);
+  if (!pts || !pts.some(x => x.tide != null)) return;
+  const v = pts.map(x => x.tide), lo = Math.min(...v.filter(n => n != null)), hi = Math.max(...v.filter(n => n != null));
+  const padL = 56, padR = 12, padT = 18, padB = 34, span = Math.max(0.2, hi - lo);
+  const X = i => padL + (W - padL - padR) * i / 23, Y = n => padT + (H - padT - padB) * (1 - (n - lo) / span);
+  g.font = "22px system-ui,sans-serif"; g.fillStyle = col("--muted"); g.strokeStyle = col("--line"); g.lineWidth = 1;
+  [lo, (lo + hi) / 2, hi].forEach(n => { g.beginPath(); g.moveTo(padL, Y(n)); g.lineTo(W - padR, Y(n)); g.stroke();
+    g.textAlign = "right"; g.fillText((n >= 0 ? "+" : "") + n.toFixed(1) + "m", padL - 8, Y(n) + 7); });
+  g.textAlign = "center"; [0, 6, 12, 18, 23].forEach(i => g.fillText(i + "時", X(i), H - 8));
+  g.beginPath(); let started = false;
+  v.forEach((n, i) => { if (n == null) return; started ? g.lineTo(X(i), Y(n)) : g.moveTo(X(i), Y(n)); started = true; });
+  g.strokeStyle = col("--sea"); g.lineWidth = 4; g.lineJoin = "round"; g.stroke();
+  g.lineTo(X(23), H - padB); g.lineTo(X(0), H - padB); g.closePath(); g.globalAlpha = .15; g.fillStyle = col("--sea"); g.fill(); g.globalAlpha = 1;
+  const ni = pts.findIndex(x => x.t === data.nowKey);
+  if (ni >= 0 && v[ni] != null){ g.fillStyle = col("--accent"); g.beginPath(); g.arc(X(ni), Y(v[ni]), 8, 0, 7); g.fill(); }
+}
+
+/* ---------- 操作 ---------- */
+function fillSpots(){
+  const opt = s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`;
+  $("spot").innerHTML = (custom.length ? `<optgroup label="自分のポイント">${custom.map(opt).join("")}</optgroup>` : "") +
+    `<optgroup label="主なポイント">${PRESETS.map(opt).join("")}</optgroup>`;
+  $("spot").value = spot().id; currentId = spot().id;
+  const mine = custom.some(s => s.id === currentId);
+  $("delWrap").innerHTML = mine ? `<br><button class="btn link" type="button" id="delBtn">「${esc(spot().name)}」を削除する</button>` : "";
+  if (mine) $("delBtn").onclick = () => {
+    custom = custom.filter(s => s.id !== currentId); store.set("nami.custom", custom);
+    currentId = PRESETS[0].id; store.set("nami.spot", currentId); fillSpots(); load();
+  };
+}
+$("spot").onchange = e => { currentId = e.target.value; store.set("nami.spot", currentId); fillSpots(); load(); };
+$("tabs").onclick = e => { const b = e.target.closest("button"); if (!b || !data) return; dayIndex = +b.dataset.i; renderTabs(); renderDay(); };
+$("addBtn").onclick = () => { $("addForm").classList.toggle("open"); if ($("addForm").classList.contains("open")) $("fName").focus(); };
+$("cancelBtn").onclick = () => $("addForm").classList.remove("open");
+$("geoBtn").onclick = () => {
+  if (!navigator.geolocation){ $("formMsg").textContent = "この端末では現在地を取得できません。緯度・経度を入力してください。"; return; }
+  $("formMsg").textContent = "現在地を取得しています…";
+  navigator.geolocation.getCurrentPosition(p => {
+    $("fLat").value = p.coords.latitude.toFixed(3); $("fLon").value = p.coords.longitude.toFixed(3); $("formMsg").textContent = "";
+  }, () => { $("formMsg").textContent = "現在地を取得できませんでした。位置情報を許可するか、緯度・経度を入力してください。"; });
+};
+$("addForm").onsubmit = e => {
+  e.preventDefault();
+  const name = $("fName").value.trim(), lat = parseFloat($("fLat").value), lon = parseFloat($("fLon").value), f = $("fFace").value;
+  if (!name){ $("formMsg").textContent = "名前を入力してください。"; return; }
+  if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)){ $("formMsg").textContent = "緯度は -90〜90、経度は -180〜180 の数字で入力してください。"; return; }
+  const s = {id: "c" + Date.now(), name, lat, lon, face: f === "" ? null : +f};
+  custom.push(s); store.set("nami.custom", custom);
+  currentId = s.id; store.set("nami.spot", currentId);
+  e.target.reset(); $("formMsg").textContent = ""; e.target.classList.remove("open");
+  fillSpots(); load();
+};
+$("refresh").onclick = () => load();
+// アプリに戻ってきたとき、30分以上たっていれば自動で更新
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && Date.now() - lastLoad > 30 * 60 * 1000) load();
+});
+if ("serviceWorker" in navigator && location.protocol === "https:"){
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+fillSpots();
+load();
+</script>
+</body>
+</html>
